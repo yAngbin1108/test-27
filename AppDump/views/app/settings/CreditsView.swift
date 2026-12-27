@@ -17,7 +17,7 @@ struct CreditsView: View {
                 LinkCreditCell(name: "Famed", description: "内核利用链、进程管理、修复写权限、修复思路", url: "https://github.com/nssxhtq4qs-blip") {
                     LinkCreditIcon(url: "https://github.com/nssxhtq4qs-blip.png")
                 }
-                LinkCreditCell(name: "roooot", description: "lara 开发者", url: "https://github.com/rooootdev") {
+                LinkCreditCell(name: "roooot", description: "AppDump27 开发者", url: "https://github.com/rooootdev") {
                     LinkCreditIcon(url: "https://github.com/rooootdev.png")
                 }
                 LinkCreditCell(name: "wh1te4ever", description: "开发了 darksword-kexploit-fun", url: "https://github.com/wh1te4ever") {

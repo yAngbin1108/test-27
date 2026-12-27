@@ -101,13 +101,26 @@ struct AppDumpApp: App {
             }
             .onAppear {
                 if !isunsupported() {
-                    init_offsets()
-                    offsets_init()
-                    // beautiful name root
-                    // thanks
-                    mgr.hasOffsets = emergencyfixfunctiontobereplacedlateronquestionmark()
+                    // 27 版的偏移全部来自远端签名 profile（由 ios27profile.swift 拉取并验签）。
+                    // 先同步取/验（缓存命中则纯本地），再初始化偏移 —— 顺序与上游一致：
+                    // profile → offsets_init() → init_offsets()。
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        _ = IOS27ProfileStore.load()
+                        DispatchQueue.main.async {
+                            offsets_init()
+                            init_offsets()
+                            // 27 版的偏移全部来自签名 profile：profile 应用成功即视为
+                            // 有偏移（不再需要 XPF 解析 kernelcache）。
+                            if !AppDump27_profile_ready() {
+                                // 兜底：老路径（无 profile 时尝试 kernelcache 解析），
+                                // 正常情况下不会走到。
+                                _ = emergencyfixfunctiontobereplacedlateronquestionmark()
+                            }
+                            mgr.hasOffsets = AppDump27_profile_ready()
+                        }
+                    }
                 } else {
-                    Alertinator.shared.alert(title: "This device is not supported!", body: "We apologize, but this device is currently not supported. Possible reasons: \n- You are on an unsupported iOS version (Supported: iOS 16.0 - iOS 18.7.1, iOS 26.0 - iOS 26.0.1) \n- Your device has MIE (A19+ or M5+) \n- A debugger is attached.", actionLabel: "Exit App", action: { exitinator() })
+                    Alertinator.shared.alert(title: "This device is not supported!", body: "We apologize, but this device is currently not supported. Possible reasons: \n- You are on an unsupported iOS version (Supported: iOS 27.0 - iOS 27.2.1) \n- No signed offsets profile for this device/build \n- A debugger is attached.", actionLabel: "Exit App", action: { exitinator() })
                 }
             }
             .onChange(of: scenephase, perform: handleScenePhase)

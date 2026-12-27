@@ -38,32 +38,18 @@ struct ToolsView: View {
     var body: some View {
         NavigationStack {
             List {
-                // ---------- 系统工具 ----------
+                // ---------- 系统工具（暂未开放） ----------
                 Section {
-                    NavigationLink {
-                        ProcessListView()
-                    } label: {
-                        Label("进程管理", systemImage: "list.bullet.rectangle")
-                    }
-                    NavigationLink {
-                        WritePermView()
-                    } label: {
-                        Label("修复写权限", systemImage: "folder.badge.gearshape")
-                    }
-                    NavigationLink {
-                        DowngradeView()
-                    } label: {
-                        Label("应用降级", systemImage: "clock.arrow.circlepath")
-                    }
-                    NavigationLink {
-                        BlockUpdatesView()
-                    } label: {
-                        Label("阻止更新", systemImage: "hand.raised.fill")
-                    }
+                    // 这些功能依赖 RemoteCall / 进程注入等还在验证中的能力，
+                    // 27 版先只占位，不在界面里接功能。
+                    placeholderRow("进程管理", systemImage: "list.bullet.rectangle")
+                    placeholderRow("修复写权限", systemImage: "folder.badge.gearshape")
+                    placeholderRow("应用降级", systemImage: "clock.arrow.circlepath")
+                    placeholderRow("阻止更新", systemImage: "hand.raised.fill")
                 } header: {
                     HeaderLabel(text: "系统", icon: "gearshape.2")
                 } footer: {
-                    Text("进程管理读取内核进程链表列出全部进程，可修改内存或结束指定进程（系统进程可能导致注销）。修复写权限在内核里把容器文件的 apfs_fsnode 属主改写为 501:501，让写入不再被 UNIX 属主检查拦住。应用降级通过 StoreKit 私有接口向 App Store 请求下载历史版本。阻止更新通过在应用目录写入 MobileInstallation 的 placeholder 标记，让指定应用不再自动更新。")
+                    Text("进程管理、修复写权限、应用降级、阻止更新将随 RemoteCall 支持一起开放，敬请期待。")
                 }
 
                 // ---------- 去除设备限制 ----------
@@ -103,6 +89,20 @@ struct ToolsView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
         }
         .background(AppTheme.background)
+    }
+
+    // MARK: - placeholder row
+
+    @ViewBuilder
+    private func placeholderRow(_ title: String, systemImage: String) -> some View {
+        HStack {
+            Label(title, systemImage: systemImage)
+            Spacer()
+            Text("敬请期待")
+                .font(.footnote)
+                .foregroundColor(.secondary)
+        }
+        .foregroundColor(.secondary)
     }
 
     // MARK: - actions
