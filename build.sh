@@ -10,8 +10,9 @@
 #
 set -euo pipefail
 
-APP_NAME=AppDump
-IPA_NAME=AppDump
+APP_NAME=AppDump          # 工程 / scheme 名
+PRODUCT=AppDump27          # 产物 App 名（PRODUCT_NAME）
+IPA_NAME=AppDump27
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 CONFIG=Release
 
@@ -38,7 +39,7 @@ xcodebuild \
     CODE_SIGN_ENTITLEMENTS="" \
     build
 
-APP_PATH="$ROOT/build/DerivedData/Build/Products/$CONFIG-iphoneos/$APP_NAME.app"
+APP_PATH="$ROOT/build/DerivedData/Build/Products/$CONFIG-iphoneos/$PRODUCT.app"
 
 if [ ! -d "$APP_PATH" ]; then
     echo "ERROR: build product not found at $APP_PATH" >&2

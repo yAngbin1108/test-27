@@ -32,6 +32,6 @@ jobs:
       - name: upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AppDump-ipa
-          path: build/AppDump.ipa
+          name: AppDump27-ipa
+          path: build/AppDump27.ipa
           if-no-files-found: error
