@@ -735,5 +735,43 @@ final class AppDumpmgr: ObservableObject {
         print("changed owner of \(path) to \(uid):\(gid)!")
         return true
     }
+
+    // MARK: - 生命周期（防止 App 被挂起/杀掉后遗留内核状态导致 panic）
+
+    /// 切后台 / 被切到后台前：恢复内核 socket queue 并关闭 carrier fd。
+    /// 漏洞上下文（ANE 对象、slide 缓存）保留，回前台只重开 carrier，
+    /// 不重跑 ds_run()。否则从多任务管理杀掉 App 时，带着指向本进程用户页
+    /// 的 fake mbuf 的 socket 被内核关闭会走 sbflush panic。
+    private var carrierSuspended = false
+
+    func suspendForBackground(completion: @escaping () -> Void = {}) {
+        // 漏洞还在跑的时候不动 carrier（初始化过程中的 socket 状态不能打断）
+        // 同步完成：.inactive 之后系统可能立刻 SIGKILL，异步做来不及。
+        // ds_suspend_carrier 只是恢复 socket queue + 关闭 fd，几笔写入，很快。
+        if dsready && !dsrunning && !carrierSuspended {
+            ds_suspend_carrier()
+            carrierSuspended = true
+            logmsg("(lifecycle) background: carrier suspended（保留漏洞上下文）")
+        }
+        completion()
+    }
+
+    func resumeAfterBackground() {
+        guard dsready, carrierSuspended else { return }
+        let rc = ds_resume_carrier()
+        carrierSuspended = (rc != 0)
+        logmsg("(lifecycle) foreground: carrier resume rc=\(rc)")
+    }
+
+    /// 进程即将退出（willTerminate / 手动退出）时同步收尾：
+    /// 关闭 carrier（恢复 socket queue）、卸载 ANE 模型，避免遗留状态。
+    func terminateForLifecycle() {
+        ds_request_cancel()
+        if dsready || dsattempted || carrierSuspended {
+            ds_fini()
+        }
+        dsready = false
+        carrierSuspended = false
+    }
     
 }

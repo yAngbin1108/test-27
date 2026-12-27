@@ -1411,6 +1411,9 @@ struct DecryptView: View {
                 }
             }
             AppDumpmgr.shared.logmsg("(decrypt) 附属 Mach-O：成功 \(subDecrypted)，跳过 \(subFailed)")
+            if subFailed > 0 {
+                AppDumpmgr.shared.logmsg("(decrypt) 仍未脱壳：\(subFailedNames.joined(separator: ", "))")
+            }
 
             // 去除设备限制：打包前改写 MinimumOSVersion / 设备能力要求
             if UserDefaults.standard.bool(forKey: "stripInstallLimits") {

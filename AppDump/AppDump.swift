@@ -124,16 +124,39 @@ struct AppDumpApp: App {
                 }
             }
             .onChange(of: scenephase, perform: handleScenePhase)
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+                mgr.terminateForLifecycle()
+            }
         }
     }
 
     private func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
-        case .inactive, .background:
+        case .inactive:
+            // 从多任务管理切走时 iOS 可能直接 SIGKILL（没有 background/willTerminate）。
+            // 这里先恢复内核 socket queue + 关闭 carrier fd，避免进程被强杀时
+            // 内核关闭带 fake mbuf 的 socket 触发 sbflush panic。
+            mgr.suspendForBackground()
+
+        case .background:
             globallogger.stopcapture()
+            var bgTask = UIBackgroundTaskIdentifier.invalid
+            bgTask = UIApplication.shared.beginBackgroundTask(withName: "AppDump27-lifecycle-suspend", expirationHandler: {
+                if bgTask != .invalid {
+                    UIApplication.shared.endBackgroundTask(bgTask)
+                    bgTask = .invalid
+                }
+            })
+            mgr.suspendForBackground {
+                if bgTask != .invalid {
+                    UIApplication.shared.endBackgroundTask(bgTask)
+                    bgTask = .invalid
+                }
+            }
 
         case .active:
             globallogger.capture()
+            mgr.resumeAfterBackground()
 
         @unknown default:
             break
