@@ -1,0 +1,29 @@
+name: ios27-prep
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'scripts/ios27/**'
+      - 'AppDump/kexploit/ios27/**'
+      - 'AppDump/funcs/ios27route.swift'
+      - '.github/workflows/ios27-prep.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-profile-logic:
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: setup python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: verify signed offsets profile logic (offline fixtures)
+        run: python3 scripts/ios27/verify_profile.py --offline
