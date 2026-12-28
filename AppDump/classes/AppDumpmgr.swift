@@ -108,7 +108,9 @@ final class AppDumpmgr: ObservableObject {
                 } else {
                     self.dsfailed = true
                     self.logmsg("\nexploit failed.\n")
+                    self.logmsg(self.failurehint(for: result))
                     globallogger.log("exploit failed.")
+                    globallogger.log(self.failurehint(for: result))
                     globallogger.divider()
                 }
                 self.dsprogress = 1.0
@@ -117,6 +119,30 @@ final class AppDumpmgr: ObservableObject {
         }
     }
     
+    /// ds_run() 的返回码 → 中文提示，避免用户只看到 “exploit failed.” 不知道下一步。
+    private func failurehint(for result: Int32) -> String {
+        switch result {
+        case -14:
+            return "(ds) 提示：本机硬件带 MTE（A19/M1 等宽 VA 设备），必须使用 socket carrier 通道；"
+                 + "为避免内核 panic，已拒绝回退到 ANE 模型路径。请确认已被签名 profile 覆盖、"
+                 + "重启后重试；日志中搜索 SOCKET_CARRIER 可看具体失败原因。"
+        case -11:
+            return "(ds) 提示：内核进程链表校验失败（PROC_FAIL）。请重启设备后重试。"
+        case -12:
+            return "(ds) 提示：KASLR slide 泄漏触发器不可用 / 上下文校验失败，见上方日志。"
+        case -13:
+            return "(ds) 提示：本构建没有可用的 KASLR 泄漏触发器（27.3+ 已修复）。"
+        case -7:
+            return "(ds) 提示：KASLR slide pin 失败，见上方日志。"
+        case -2:
+            return "(ds) 提示：没有当前设备/构建对应的已签名 profile。"
+        case -99:
+            return "(ds) 已取消。"
+        default:
+            return "(ds) 返回码 \(result)，详情见上方日志（也可查看 Documents/krw_libkrw.log）。"
+        }
+    }
+
     // 日志同样做成有界 + 合并：`log += ...` 是整串复制，几千行之后每次追加
     // 都要拷贝几 MB，主线程直接被拖死（点取消没反应就是这个原因）。
     private static let logCapacity = 100_000
