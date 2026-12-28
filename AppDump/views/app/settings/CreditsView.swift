@@ -11,16 +11,19 @@ struct CreditsView: View {
     var body: some View {
         NavigationStack {
             List {
+                LinkCreditCell(name: "Ping-2o", description: "lara-f2 分支维护者", url: "https://github.com/Ping-2o/lara-f2") {
+                    LinkCreditIcon(url: "https://github.com/Ping-2o.png")
+                }
                 LinkCreditCell(name: "Taylor eDward", description: "砸壳 AB、应用降级、阻止更新、去除限制、钥匙串", url: "https://github.com/yAngbin1108") {
                     LinkCreditIcon(url: "https://github.com/yAngbin1108.png")
                 }
                 LinkCreditCell(name: "Famed", description: "内核利用链、进程管理、修复写权限、修复思路", url: "https://github.com/nssxhtq4qs-blip") {
                     LinkCreditIcon(url: "https://github.com/nssxhtq4qs-blip.png")
                 }
-                LinkCreditCell(name: "roooot", description: "AppDump27 开发者", url: "https://github.com/rooootdev") {
+                LinkCreditCell(name: "roooot", description: "lara 开发者", url: "https://github.com/rooootdev") {
                     LinkCreditIcon(url: "https://github.com/rooootdev.png")
                 }
-                LinkCreditCell(name: "wh1te4ever", description: "开发了 darksword-kexploit-fun", url: "https://github.com/wh1te4ever") {
+                LinkCreditCell(name: "wh1te4ever", description: "制作内核漏洞利用辅助工具", url: "https://github.com/wh1te4ever") {
                     LinkCreditIcon(url: "https://github.com/wh1te4ever.png")
                 }
                 LinkCreditCell(name: "Duy Tran", description: "RemoteCall 相关改进与功能", url: "https://github.com/khanhduytran0") {
@@ -46,6 +49,9 @@ struct CreditsView: View {
                 }
                 LinkCreditCell(name: "jailbreak.party", description: "Erosion 作者 · 广告锁目录标记（.erosion_adlock）来源", url: "https://github.com/jailbreakdotparty/Erosion") {
                     LinkCreditIcon(url: "https://github.com/jailbreakdotparty.png")
+                }
+                LinkCreditCell(name: "Terminus", description: "Terminus 漏洞利用仓库（ANE F2 内核读写）", url: "https://github.com/Revealer-team/Terminus") {
+                    LinkCreditIcon(url: "https://github.com/Revealer-team.png")
                 }
             }
             .navigationTitle("致谢")
