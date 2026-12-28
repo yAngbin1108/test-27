@@ -133,7 +133,7 @@ final class AppDumpmgr: ObservableObject {
         case -13:
             return "(ds) 提示：本构建没有可用的 KASLR 泄漏触发器（27.3+ 已修复）。"
         case -7:
-            return "(ds) 提示：KASLR slide pin 失败，见上方日志。"
+            return "(ds) 提示：KASLR slide 投票不足/候选未通过校验，已主动停止（宽 VA 设备上用未验证的 slide 去读内核会让 aned 直接 panic）。重启后再试；日志里搜 SLIDE_WEAK_SUPPRESSED / slide pin 可看命中数。"
         case -2:
             return "(ds) 提示：没有当前设备/构建对应的已签名 profile。"
         case -99:
