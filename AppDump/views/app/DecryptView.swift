@@ -1389,6 +1389,7 @@ struct DecryptView: View {
             }
 
             var subDecrypted = 0, subFailed = 0
+            var subFailedNames: [String] = []
             let subBase = 0.62
             let subSpan = DecryptProgress.pagesEnd - subBase
             for (idx, full) in subs.enumerated() {
@@ -1404,6 +1405,7 @@ struct DecryptView: View {
                 if decrypt_binary_search(full, pid, full) != 0 {
                     // 空闲的 .appex 没有进程在跑，读不到解密页
                     subFailed += 1
+                    subFailedNames.append((rel as NSString).lastPathComponent)
                     AppDumpmgr.shared.logmsg("(decrypt) \(rel) 未在运行，无法脱壳（可先启动该扩展）")
                 } else {
                     subDecrypted += 1
@@ -1459,6 +1461,9 @@ struct DecryptView: View {
             DispatchQueue.main.async {
                 decryptingbid = nil
                 AppDumpmgr.shared.logmsg("(decrypt) ipa saved to \(ipaPath)")
+                if subFailed > 0 {
+                    errormsg = "已生成 IPA，但仍有 \(subFailed) 个附属二进制未脱壳（\(subFailedNames.joined(separator: "、"))）。\n对应扩展运行时会闪退：请先打开/启用对应扩展或小组件再重试砸壳。"
+                }
                 loadIPAs()   // 刷新 IPA 列表
                 NotificationCenter.default.post(name: .appDumpIPAStoreDidChange, object: nil)
                 // 超大 IPA 不要自动弹分享面板：UIActivityViewController 会为
