@@ -407,78 +407,6 @@ enum LimitedCleanerService {
         return try operation(descriptor)
     }
 
-    private static func scanAllowedDirectory(
-        components: [String],
-        rootDescriptor: Int32
-    ) -> ScanSummary {
-        guard let directoryDescriptor = openDirectory(
-            components: components,
-            relativeTo: rootDescriptor
-        ) else {
-            log("cleaner: open failed \(components.joined(separator: "/")) errno=\(errno)")
-            return .empty
-        }
-        defer { close(directoryDescriptor) }
-        return scanDirectory(directoryDescriptor)
-    }
-
-    private static func openDirectory(
-        components: [String],
-        relativeTo rootDescriptor: Int32
-    ) -> Int32? {
-        var currentDescriptor = dup(rootDescriptor)
-        guard currentDescriptor >= 0 else { return nil }
-
-        for component in components {
-            let nextDescriptor = component.withCString {
-                openat(
-                    currentDescriptor,
-                    $0,
-                    O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW
-                )
-            }
-            close(currentDescriptor)
-            guard nextDescriptor >= 0 else { return nil }
-            currentDescriptor = nextDescriptor
-        }
-        return currentDescriptor
-    }
-
-    private static func scanDirectory(_ directoryDescriptor: Int32) -> ScanSummary {
-        var result = ScanSummary.empty
-        forEachEntry(in: directoryDescriptor) { name, information in
-            switch information.st_mode & S_IFMT {
-            case S_IFREG:
-                if name == AdLockSentinel.fileName { return }
-                result.bytes += max(0, Int64(information.st_size))
-                result.itemCount += 1
-            case S_IFDIR:
-                let childDescriptor = name.withCString {
-                    openat(
-                        directoryDescriptor,
-                        $0,
-                        O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW
-                    )
-                }
-                guard childDescriptor >= 0 else { return }
-                if AdLockSentinel.hasSentinel(inDirectoryDescriptor: childDescriptor) {
-                    result.lockedDirectoryCount += 1
-                    close(childDescriptor)
-                    return
-                }
-                let nested = scanDirectory(childDescriptor)
-                close(childDescriptor)
-                result.bytes += nested.bytes
-                result.itemCount += nested.itemCount
-                result.lockedDirectoryCount += nested.lockedDirectoryCount
-            default:
-                // Symbolic links, sockets and device nodes are never followed or counted.
-                break
-            }
-        }
-        return result
-    }
-
     private static func removeDirectoryContents(
         _ directoryDescriptor: Int32,
         summary: inout RemovalSummary
@@ -561,14 +489,6 @@ enum LimitedCleanerService {
             body(name, information)
         }
     }
-}
-
-private struct ScanSummary {
-    var bytes: Int64
-    var itemCount: Int
-    var lockedDirectoryCount: Int = 0
-
-    static let empty = ScanSummary(bytes: 0, itemCount: 0)
 }
 
 private struct RemovalSummary {

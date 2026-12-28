@@ -54,9 +54,7 @@ final class SandboxKeeper: ObservableObject {
     /// /var/mobile/Library/Preferences 在沙盒没逃逸时也能写，于是保活以为一切正常。
     /// 两条路径都在 mobile 自己的可写区域里（属主 mobile），所以任何失败都只可能
     /// 是 MAC（sandbox）拒绝，正是我们要检测的东西。任一路径失败即视为权限丢失。
-    static let probeDir   = "/private/var/mobile/Library/Preferences"
     static let probeFile  = "/private/var/mobile/Library/Preferences/.sbxkit_alive"
-    static let probeDir2  = "/private/var/mobile/Library"
     static let probeFile2 = "/private/var/mobile/Library/.sbxkit_alive2"
 
     // ——— 状态（只由 publishState 在主线程写） ———
@@ -388,9 +386,6 @@ enum WritePerm {
 
     private static let fixSeenLock = NSLock()
     private static var fixSeen = Set<String>()
-    private static let chownedAppsLock = NSLock()
-    private static var chownedApps = Set<String>()
-    private static let chownQueue = DispatchQueue(label: "appdump.chown", qos: .utility)
 
     /// 内核改属主只允许在 /var 下（字面值与 realpath 都要过白名单）。
     static func allowsModify(_ path: String) -> Bool {
@@ -574,16 +569,4 @@ enum WritePerm {
         }
     }
 
-    /// 应用包/数据容器一次性取得写权限（去重 + 串行队列）
-    static func ensureAppChowned(_ appPath: String) {
-        guard let root = ownershipRoot(for: appPath) else { return }
-        chownQueue.async {
-            chownedAppsLock.lock()
-            let already = chownedApps.contains(root)
-            if !already { chownedApps.insert(root) }
-            chownedAppsLock.unlock()
-            guard !already else { return }
-            _ = chownTree(root)
-        }
-    }
 }

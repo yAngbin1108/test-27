@@ -370,7 +370,7 @@
 					"-framework",
 					IOKit,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.eDward.appdump;
+				PRODUCT_BUNDLE_IDENTIFIER = com.eDward.appdump27;
 				PRODUCT_NAME = AppDump27;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -428,7 +428,7 @@
 					"-framework",
 					IOKit,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.eDward.appdump;
+				PRODUCT_BUNDLE_IDENTIFIER = com.eDward.appdump27;
 				PRODUCT_NAME = AppDump27;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

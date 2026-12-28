@@ -41,24 +41,6 @@ enum ContainerDiscoveryMerger {
     }
 }
 
-enum ContainerAccessPolicy {
-    /// A tab can start directly at a favorited subdirectory, so `isRoot` is
-    /// not a reliable signal that the process already holds a sandbox grant.
-    /// Always ensure the container grant on first load.
-    static func shouldRequestGrant(isRoot: Bool) -> Bool {
-        _ = isRoot
-        return true
-    }
-
-    static func shouldAttemptMCM(bundleID: String?) -> Bool {
-        guard let bundleID = bundleID?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !bundleID.isEmpty else {
-            return false
-        }
-        return UUID(uuidString: bundleID) == nil
-    }
-}
-
 enum ContainerBundleCandidateResolver {
     static func candidates(
         savedStateNames: [String],
@@ -122,52 +104,6 @@ enum ContainerBundleCandidateResolver {
     }
 }
 
-enum LaunchServicesCandidateExtractor {
-    private static func isIdentifierByte(_ byte: UInt8) -> Bool {
-        switch byte {
-        case 45, 46, 48...57, 65...90, 95, 97...122:
-            return true
-        default:
-            return false
-        }
-    }
-
-    static func identifiers(from data: Data, limit: Int = 65_536) -> [String] {
-        guard limit > 0, !data.isEmpty else { return [] }
-
-        return data.withUnsafeBytes { rawBuffer in
-            let bytes = rawBuffer.bindMemory(to: UInt8.self)
-            var result: [String] = []
-            var seen = Set<String>()
-            var index = 0
-
-            while index < bytes.count, result.count < limit {
-                guard isIdentifierByte(bytes[index]) else {
-                    index += 1
-                    continue
-                }
-
-                let start = index
-                while index < bytes.count, isIdentifierByte(bytes[index]) {
-                    index += 1
-                }
-                let length = index - start
-                guard (3...255).contains(length),
-                      let identifier = String(bytes: bytes[start..<index], encoding: .utf8),
-                      ContainerBundleCandidateResolver.isValidBundleIdentifier(identifier),
-                      !identifier.hasPrefix("group."),
-                      !identifier.hasPrefix("systemgroup."),
-                      seen.insert(identifier).inserted else {
-                    continue
-                }
-                result.append(identifier)
-            }
-
-            return result
-        }
-    }
-}
-
 enum MHAIdentifierCatalog {
     static func identifiers(
         dynamic: [String],
@@ -193,44 +129,6 @@ enum MHAIdentifierCatalog {
                 result.append(identifier)
             }
             if result.count == limit { break }
-        }
-        return result
-    }
-}
-
-enum AppDataCatalogMerger {
-    static func merge<Element>(
-        identified: [Element],
-        fallback: [Element],
-        identifier: (Element) -> String,
-        path: (Element) -> String
-    ) -> [Element] {
-        var result: [Element] = []
-        var seenIdentifiers = Set<String>()
-        var identifiedPaths = Set<String>()
-
-        for element in identified {
-            let bundleID = identifier(element)
-            let canonicalPath = ContainerDiscoveryMerger.canonicalPath(path(element))
-            guard !bundleID.isEmpty,
-                  !canonicalPath.isEmpty,
-                  seenIdentifiers.insert(bundleID).inserted else {
-                continue
-            }
-            identifiedPaths.insert(canonicalPath)
-            result.append(element)
-        }
-
-        for element in fallback {
-            let bundleID = identifier(element)
-            let canonicalPath = ContainerDiscoveryMerger.canonicalPath(path(element))
-            guard !bundleID.isEmpty,
-                  !canonicalPath.isEmpty,
-                  !identifiedPaths.contains(canonicalPath),
-                  seenIdentifiers.insert(bundleID).inserted else {
-                continue
-            }
-            result.append(element)
         }
         return result
     }
@@ -279,40 +177,3 @@ struct ApplicationBundleMetadata: Equatable {
     let version: String
 }
 
-enum ApplicationBundleMetadataReader {
-    static func metadata(
-        from plistData: Data,
-        localizedInfo: [String: Any]? = nil
-    ) -> ApplicationBundleMetadata? {
-        guard let info = try? PropertyListSerialization.propertyList(
-            from: plistData,
-            options: [],
-            format: nil
-        ) as? [String: Any],
-              let rawBundleID = info["CFBundleIdentifier"] as? String else {
-            return nil
-        }
-
-        let bundleID = rawBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard ContainerBundleCandidateResolver.isValidBundleIdentifier(bundleID) else {
-            return nil
-        }
-
-        let displayName = AppDisplayNamePolicy.resolve(
-            bundleID: bundleID,
-            candidates: [
-                localizedInfo?["CFBundleDisplayName"] as? String,
-                localizedInfo?["CFBundleName"] as? String,
-                info["CFBundleDisplayName"] as? String,
-                info["CFBundleName"] as? String
-            ]
-        )
-        let version = (info["CFBundleShortVersionString"] as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return ApplicationBundleMetadata(
-            bundleID: bundleID,
-            displayName: displayName,
-            version: version
-        )
-    }
-}

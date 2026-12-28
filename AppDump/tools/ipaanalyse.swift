@@ -47,10 +47,6 @@ enum ipaintegrity {
         return false
     }
 
-    var isUnknown: Bool {
-        if case .unknown = self { return true }
-        return false
-    }
 }
 
 struct ipaanalysis {
@@ -366,14 +362,6 @@ enum ipamacho {
 
 enum ipaanalyzer {
 
-    /// 包内一级条目（逐层浏览用）
-    struct diritem: Identifiable {
-        var id: String { (isDir ? "d:" : "f:") + name }
-        let name: String
-        let isDir: Bool
-        let count: Int
-    }
-
     /// 是不是某个 bundle（.app / .appex）的 Info.plist
     static func isBundleInfoPlist(_ name: String) -> Bool {
         let low = name.lowercased()
@@ -530,56 +518,4 @@ enum ipaanalyzer {
         return a
     }
 
-    /// 包内一级条目列表（逐层浏览用）。
-    static func listEntries(_ zip: ipazipreader, prefix: String) -> [diritem] {
-        let base = prefix.isEmpty ? "" : prefix + "/"
-        var dirs: [String: Int] = [:]
-        var files: [String] = []
-        for name in zip.entries.keys {
-            guard base.isEmpty || name.hasPrefix(base) else { continue }
-            let rest = base.isEmpty ? name : String(name.dropFirst(base.count))
-            guard !rest.isEmpty else { continue }
-            if let slash = rest.firstIndex(of: "/") {
-                let d = String(rest[rest.startIndex..<slash])
-                dirs[d, default: 0] += 1
-            } else {
-                files.append(rest)
-            }
-        }
-        let d = dirs.keys.sorted().map { diritem(name: $0, isDir: true, count: dirs[$0] ?? 0) }
-        let f = files.sorted().map { diritem(name: $0, isDir: false, count: 0) }
-        return d + f
-    }
-
-    /// 分析报告纯文本（分享用）。
-    static func report(name: String, size: UInt64, date: Date, a: ipaanalysis) -> String {
-        func bytes(_ n: UInt64) -> String {
-            ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file)
-        }
-        var s = """
-        文件：\(name)
-        大小：\(bytes(size))
-        修改：\(date.formatted(date: .abbreviated, time: .shortened))
-        应用：\(a.appName ?? "—")
-        Bundle ID：\(a.bundleID ?? "—")
-        版本：\(a.version ?? "—")
-        最低系统：iOS \(a.minimumOS ?? "—")
-        架构：\(a.archs.isEmpty ? "—" : a.archs.joined(separator: ", "))
-        结构：\(a.integrity.text)
-        签名：\(a.signed ? "有 _CodeSignature" : "无")
-        加密：\(a.encrypted ? "仍有密文" : (a.binaries.isEmpty ? "未检测" : "已解密"))
-        条目：\(a.entryCount) 个，解压后 \(bytes(a.uncompressedTotal))
-
-        """
-        if let e = a.extensionSummary { s += "扩展：\(e)\n" }
-        if a.hasWatchApp { s += "含 Watch 包\n" }
-        for b in a.binaries {
-            s += "  · \(b.path)  [\(b.archs.joined(separator: ","))]  \(b.encrypted ? "cryptid≠0" : "明文")  \(bytes(b.size))\n"
-        }
-        if !a.notes.isEmpty {
-            s += "\n提示：\n"
-            for n in a.notes { s += "  - \(n)\n" }
-        }
-        return s
-    }
 }

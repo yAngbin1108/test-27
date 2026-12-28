@@ -37,19 +37,9 @@ enum CleanerHistory {
     private static let maxEntries = 100
     private static let fileName = "cleaner-history.plist"
 
-    /// Injectable root for tests: the policy harness runs as a bare CLI
-    /// binary whose documentDirectory IS the developer's real ~/Documents,
-    /// so tests must redirect the store to a temp dir.
-    nonisolated(unsafe) private static var injectedRoot: URL?
-
-    static func setRootForTesting(_ root: URL?) {
-        injectedRoot = root
-    }
-
     private static var fileURL: URL {
-        let base = injectedRoot
-            ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-        return base!.appendingPathComponent(fileName)
+        let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        return base.appendingPathComponent(fileName)
     }
 
     // MARK: - Persistence
@@ -160,7 +150,4 @@ enum CleanerHistory {
         entries.reduce(0) { $0 + $1.totalFreedBytes }
     }
 
-    static func totalCleanedApps(in entries: [CleanerHistoryEntry]) -> Int {
-        entries.reduce(0) { $0 + $1.cleanedAppCount }
-    }
 }

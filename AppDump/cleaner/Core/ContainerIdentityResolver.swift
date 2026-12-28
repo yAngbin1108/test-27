@@ -10,19 +10,6 @@ enum ContainerResolution: Equatable {
     case accessFailed(Int64)
     case metadataUnavailable
     case unsupportedIdentifier(String)
-
-    var logDescription: String {
-        switch self {
-        case .resolved(let metadata):
-            return "resolved \(metadata.bundleID)"
-        case .accessFailed(let code):
-            return "access failed (\(code))"
-        case .metadataUnavailable:
-            return "metadata unavailable"
-        case .unsupportedIdentifier(let identifier):
-            return "identifier '\(identifier)' skipped"
-        }
-    }
 }
 
 enum ContainerIdentityResolver {

@@ -207,37 +207,6 @@ class Logger: ObservableObject {
         }
     }
     
-    func enclosedlog(_ message: String) {
-        if UserDefaults.standard.bool(forKey: nobullshitkey) {
-            log(message)
-            return
-        }
-        DispatchQueue.main.async {
-            if !self.lastwasdivider && !self.logs.isEmpty {
-                self.divider()
-            }
-            
-            if self.lastwasdivider || self.logs.isEmpty {
-                self.logs.append(message)
-            } else {
-                self.logs[self.logs.count - 1] += "\n" + message
-            }
-            
-            self.lastwasdivider = false
-            self.pendingdivider = true
-        }
-    }
-    
-    func flushdivider() {
-        if UserDefaults.standard.bool(forKey: nobullshitkey) { return }
-        DispatchQueue.main.async {
-            if self.pendingdivider {
-                self.divider()
-                self.pendingdivider = false
-            }
-        }
-    }
-
     func clear() {
         DispatchQueue.main.async {
             self.logs.removeAll()

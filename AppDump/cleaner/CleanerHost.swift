@@ -104,7 +104,6 @@ struct InstalledApp: Identifiable, Hashable {
 
 enum ContainerStore {
     static let appDataRoot = "/var/mobile/Containers/Data/Application"
-    static let systemDataRoot = "/var/mobile/Containers/Data/System"
 
     /// 与 3106 完全相同的内置研究列表（供 MHA 候选解析使用）。
     static let researchAppIdentifiers = [
@@ -123,15 +122,6 @@ enum ContainerStore {
     ]
 
     // MARK: 路径
-
-    /// 与 3106 ContainerStore 完全相同。
-    static func canonicalLookupPath(_ path: String) -> String {
-        let clean = path.hasSuffix("/") && path.count > 1 ? String(path.dropLast()) : path
-        if clean == "/var" || clean.hasPrefix("/var/") {
-            return "/private" + clean
-        }
-        return clean
-    }
 
     /// 与 3106 ContainerStore 完全相同：必须是数据容器根目录下的 UUID 目录。
     static func isApplicationContainerPath(_ path: String) -> Bool {
@@ -335,18 +325,6 @@ enum ContainerStore {
             return nil
         }
         return container
-    }
-
-    static func resolveAppContainerPathByMetadataScan(bundleID: String) -> String? {
-        for dir in enumerateDirectories(path: appDataRoot) {
-            guard UUID(uuidString: (dir as NSString).lastPathComponent) != nil else { continue }
-            guard let metadata = readContainerMetadata(containerPath: dir),
-                  metadata.bundleID == bundleID else { continue }
-            let canonical = ContainerDiscoveryMerger.canonicalPath(dir)
-            guard isApplicationContainerPath(canonical) else { continue }
-            return canonical
-        }
-        return nil
     }
 
     /// 文件系统兜底：直接枚举数据容器根目录，靠 MCM 元数据取身份；

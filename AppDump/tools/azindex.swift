@@ -144,19 +144,7 @@ struct azindexbar: View {
     }
 }
 
-/// iOS 17+ 才有的 `listSectionSpacing`，这里做个兼容包装：
-/// 用来压紧 insetGrouped 列表里「每个字母分组之间」的大空隙，
-/// 让列表回到紧凑观感，同时保留按首字母分组的样式。
 extension View {
-    @ViewBuilder
-    func compactsectionlist() -> some View {
-        if #available(iOS 17.0, *) {
-            self.listSectionSpacing(0)
-        } else {
-            self
-        }
-    }
-
     /// 可指定 section 间距的兼容包装（IPA 管理页需要分组之间的空隙）
     @ViewBuilder
     func sectiongap(_ spacing: CGFloat) -> some View {
@@ -168,42 +156,3 @@ extension View {
     }
 }
 
-/// 带字母索引条的列表：长按字母条并上下拖动即可滑动到对应字母分组。
-struct azlist<Item: Identifiable, Row: View>: View {
-    let items: [Item]
-    let title: (Item) -> String
-    let row: (Item) -> Row
-
-    init(items: [Item],
-         title: @escaping (Item) -> String,
-         @ViewBuilder row: @escaping (Item) -> Row) {
-        self.items = items
-        self.title = title
-        self.row = row
-    }
-
-    var body: some View {
-        let groups = azgrouped(items, name: title)
-        ScrollViewReader { proxy in
-            ZStack(alignment: .trailing) {
-                List {
-                    ForEach(groups) { group in
-                        Section {
-                            ForEach(group.items) { item in
-                                row(item)
-                            }
-                        } header: {
-                            Text(group.letter)
-                        }
-                        .id(group.letter)
-                    }
-                }
-                if groups.count > 1 {
-                    azindexbar(letters: groups.map { $0.letter }) { letter in
-                        proxy.scrollTo(letter, anchor: .top)   // 不加动画，拖动才跟手
-                    }
-                }
-            }
-        }
-    }
-}

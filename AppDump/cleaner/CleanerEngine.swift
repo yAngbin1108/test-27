@@ -41,12 +41,6 @@ final class CleanerEngine: ObservableObject {
 
     // MARK: - 基础数据
 
-    var sortedRecords: [CleanerAppRecord] {
-        records.sorted {
-            $0.app.displayName.localizedCaseInsensitiveCompare($1.app.displayName) == .orderedAscending
-        }
-    }
-
     var totalAvailableBytes: Int64 {
         records.reduce(0) { $0 + $1.usage.totalBytes }
     }

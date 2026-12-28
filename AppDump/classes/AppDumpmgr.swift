@@ -12,20 +12,6 @@ import notify
 import UIKit
 import WebKit
 
-private func loadMutablePropertyListDictionary(from url: URL) throws -> NSMutableDictionary {
-    let data = try Data(contentsOf: url)
-    var format = PropertyListSerialization.PropertyListFormat.binary
-    let plist = try PropertyListSerialization.propertyList(
-        from: data,
-        options: [.mutableContainersAndLeaves],
-        format: &format
-    )
-    guard let dict = plist as? NSMutableDictionary else {
-        throw "Property list root is not a dictionary."
-    }
-    return dict
-}
-
 private func clearImmutableForOverwriteIfNeeded(path: String) -> String? {
     let majorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
     guard majorVersion == 16 else { return nil }
@@ -61,10 +47,6 @@ final class AppDumpmgr: ObservableObject {
     @Published var kernbase: UInt64 = 0
     @Published var kernslide: UInt64 = 0
     
-    @Published var kaccessready: Bool = false
-    @Published var kaccesserror: String?
-    @Published var fileopinprogress: Bool = false
-    @Published var testresult: String?
     
     @Published var vfsready: Bool = false
     @Published var vfsinitlog: String = ""
@@ -80,19 +62,8 @@ final class AppDumpmgr: ObservableObject {
     @Published var showLogs: Bool = false
     
     static let shared = AppDumpmgr()
-    static let fontpath = "/System/Library/Fonts/Core/SFUI.ttf"
-    static let italicfontpath = "/System/Library/Fonts/Core/SFUIItalic.ttf"
-    static let monofontpath = "/System/Library/Fonts/Core/SFUIMono.ttf"
     init() {}
 
-    struct AppInfo {
-        let executable: String
-        let displayName: String
-        let bundleName: String
-        let dataFolder: String
-        let bundleFolder: String
-    }
-    
     func run(completion: ((Bool) -> Void)? = nil) {
         guard !dsrunning else { return }
         dsrunning = true
@@ -177,26 +148,6 @@ final class AppDumpmgr: ObservableObject {
             }
         }
         log = merged
-    }
-    
-    func kread64(address: UInt64) -> UInt64 {
-        guard dsready else { return 0 }
-        return ds_kread64(address)
-    }
-    
-    func kwrite64(address: UInt64, value: UInt64) {
-        guard dsready else { return }
-        ds_kwrite64(address, value)
-    }
-    
-    func kread32(address: UInt64) -> UInt32 {
-        guard dsready else { return 0 }
-        return ds_kread32(address)
-    }
-    
-    func kwrite32(address: UInt64, value: UInt32) {
-        guard dsready else { return }
-        ds_kwrite32(address, value)
     }
     
     func vfsinit(completion: ((Bool) -> Void)? = nil) {
@@ -333,14 +284,6 @@ final class AppDumpmgr: ObservableObject {
         let n = vfs_read(path, &buf, toRead, 0)
         if n <= 0 { return nil }
         return Data(buf.prefix(Int(n)))
-    }
-    
-    func vfswrite(path: String, data: Data) -> Bool {
-        guard vfsready else { return false }
-        return data.withUnsafeBytes { ptr in
-            let n = vfs_write(path, ptr.baseAddress, data.count, 0)
-            return n > 0
-        }
     }
     
     func vfssize(path: String) -> Int64 {
@@ -485,257 +428,6 @@ final class AppDumpmgr: ObservableObject {
         return ok ? (true, "vfs overwrite ok") : (false, result.1 + ", vfs overwrite failed")
     }
     
-    func vfszeropage(at path: String, dumb: Bool) -> Bool {
-        if dumb {
-            guard vfsready else {
-                self.logmsg("(vfs) zerofile failed (vfs not ready)")
-                return false
-            }
-    
-            let ok = path.withCString { vfs_zerofile($0) } == 0
-
-            if !ok {
-                self.logmsg("(vfs) zerofile failed")
-                return false
-            }
-            
-            self.logmsg("(vfs) zeroed \(path)")
-            return true
-        } else {
-            let result = path.withCString { cpath in
-                vfs_zeropage(cpath, 0)
-            }
-
-            if result != 0 {
-                self.logmsg("(vfs) zeropage failed")
-                return false
-            }
-    
-            self.logmsg("(vfs) zeroed first page of \(path)")
-            return true
-        }
-    }
-    
-    func sbxgettoken(pid: Int32) -> UInt64? {
-        let addr = sbx_gettoken(pid)
-
-        guard addr != 0 else {
-            return nil
-        }
-
-        return addr
-    }
-
-    func sbxgettokenstring(pid: Int32) -> String? {
-        guard let cstr = sbx_copytoken(pid) else {
-            return nil
-        }
-        defer { sbx_freestr(cstr) }
-        return String(cString: cstr)
-    }
-
-    func sbxissuetoken(extClass: String, path: String) -> String? {
-        guard let cstr = sbx_issue_token(extClass, path) else {
-            return nil
-        }
-        defer { sbx_freestr(cstr) }
-        return String(cString: cstr)
-    }
-    
-    func isapfs(_ path: String) -> Bool {
-        var s = statfs()
-        guard path.withCString({ statfs($0, &s) }) == 0 else {
-            return false
-        }
-        
-        let fstypename = s.f_fstypename
-        return withUnsafePointer(to: fstypename) { ptr in
-            ptr.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: fstypename)) {
-                String(cString: $0) == "apfs"
-            }
-        }
-    }
-
-    // inspired by nugget from leminlimez
-    func PPHelper() -> Bool {
-        do {
-            let fm = FileManager.default
-            let dataFolder = "/private/var/mobile/Containers/Data/Application"
-            let bundleFolder = "/private/var/containers/Bundle/Application"
-            var bundleIDs = ["com.apple.PosterBoard"]
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                bundleIDs.append("com.apple.CarPlayWallpaper")
-            }
-            guard let appList = getAppList() else { return false}
-            var hashes: [String:String] = [:]
-            for bundleID in bundleIDs {
-                if let appInfo = appList[bundleID] {
-                    hashes[bundleID] = appInfo.dataFolder
-                } else {
-                    // this shouldn't happen
-                    logmsg("Could not find app with bundle ID \(bundleID).")
-                    return false
-                }
-            }
-            var PPbundleID = "com.leemin.Pocket-Poster"
-            for (bundleID, info) in appList {
-                if info.executable == "Pocket Poster" {
-                    PPbundleID = bundleID
-                    break
-                } else if info.executable == "LiveContainer" {
-                    PPbundleID = bundleID
-                }
-            }
-            if let PPHash = appList[PPbundleID]?.dataFolder {
-                for bundleID in hashes.keys {
-                    let fileName = "Nugget" + bundleID.replacingOccurrences(of: "com.apple.", with: "") + "Hash"
-                    let content = hashes[bundleID]!
-                    let filePath = dataFolder + "/" + PPHash + "/Documents/" + fileName
-                    try content.write(to: URL(fileURLWithPath: filePath), atomically: true, encoding: .utf8)
-                    logmsg("Wrote hash \(content) to \(filePath)")
-                }
-                return true
-            } else {
-                logmsg("Please install Pocket Poster before using Pocket Poster Helper. If you do have Pocket Poster installed, make sure you did not modify the bundle ID. If you installed Pocket Poster inside of LiveContainer, make sure you also did not modify the bundle ID of LiveContainer.")
-                return false
-            }
-        } catch {
-            logmsg("Error with Pocket Poster Helper: \(error.localizedDescription)")
-            return false
-        }
-    }
-
-    func getAppList() -> [String:AppInfo]? {
-        let fm = FileManager.default
-        let dataFolder = "/private/var/mobile/Containers/Data/Application"
-        let bundleFolder = "/private/var/containers/Bundle/Application"
-        var appList: [String:AppInfo] = [:]
-
-        // 沙箱逃逸失败时 FileManager 读不到这些系统目录，改走 VFS（内核级，不过沙箱）
-        if vfsready && !sbxready {
-            let datamap = vfsfs.datacontainers()
-            for (bid, folder) in datamap {
-                appList[bid] = AppInfo(executable: "", displayName: "", bundleName: "",
-                                       dataFolder: folder, bundleFolder: "")
-            }
-            for b in vfsfs.listappbundles() {
-                let container = (b.path as NSString).deletingLastPathComponent
-                appList[b.bundleid] = AppInfo(executable: b.executable,
-                                              displayName: b.name,
-                                              bundleName: (b.name as NSString).deletingPathExtension,
-                                              dataFolder: datamap[b.bundleid] ?? "",
-                                              bundleFolder: (container as NSString).lastPathComponent)
-            }
-            logmsg("(applist) via VFS: \(appList.count) apps")
-            return appList
-        }
-
-        do {
-            let appData = try fm.contentsOfDirectory(atPath: dataFolder)
-            for app in appData {
-                if let plist = NSDictionary(contentsOf: URL(fileURLWithPath: dataFolder + "/" + app + "/.com.apple.mobile_container_manager.metadata.plist")),
-                    let bundleID = plist["MCMMetadataIdentifier"] as? String {
-                    appList[bundleID] = AppInfo(executable: "", displayName: "", bundleName: "", dataFolder: app, bundleFolder: "")
-                }
-            }
-
-            let appBundles = try fm.contentsOfDirectory(atPath: bundleFolder)
-            for app in appBundles {
-                let appPath = bundleFolder + "/" + app
-                let contents = try fm.contentsOfDirectory(atPath: appPath)
-                for item in contents {
-                    if item.hasSuffix(".app") {
-                        if let plist = NSDictionary(contentsOf: URL(fileURLWithPath: appPath + "/" + item + "/Info.plist")),
-                            let bundleID = plist["CFBundleIdentifier"] as? String {
-                            let executable = plist["CFBundleExecutable"] as? String ?? ""
-                            let displayName = plist["CFBundleDisplayName"] as? String ?? ""
-                            let bundleName = plist["CFBundleName"] as? String ?? ""
-                            let dataFolderID = appList[bundleID]?.dataFolder ?? ""
-                            let appInfo = AppInfo(executable: executable, displayName: displayName, bundleName: bundleName, dataFolder: dataFolderID, bundleFolder: app)
-                            appList[bundleID] = appInfo
-                        }
-                        break
-                    }
-                }
-
-            }
-        } catch {
-            logmsg("Error getting app list: \(error.localizedDescription)")
-            return nil
-        }
-        return appList
-    }
-    
-    func setplistvalue(path: String, key: (key: String, value: Any?), force: Bool = false) -> (ok: Bool, message: String) {
-        do {
-            let fm = FileManager.default
-            var dict = NSMutableDictionary()
-            if !fm.fileExists(atPath: path) {
-                if !force { return (false, "file at \(path) does not exist or couldn't be found") }
-            } else {
-                dict = try loadMutablePropertyListDictionary(from: URL(fileURLWithPath: path))
-            }
-            if let value = key.value {
-                dict[key.key] = value
-            } else {
-                dict.removeObject(forKey: key.key)
-            }
-            let data = try PropertyListSerialization.data(
-                fromPropertyList: dict,
-                format: .binary,
-                options: 0
-            )
-            let result = self.AppDump_overwriteFile(
-                target: path,
-                data: data
-            )
-            if result.ok {
-                return (true, "overwrote plist at path \(path)")
-            } else {
-                return(false, "overwrite failed: \(result.message)")
-            }
-        } catch {
-            return (false, "an error occurred: \(error)")
-        }
-    }
-
-    func getplistvalue(path: String, key: String) -> (ok: Bool, message: String, value: Any?) {
-        do {
-            let fm = FileManager.default
-            if fm.fileExists(atPath: path) {
-                let dict = try loadMutablePropertyListDictionary(from: URL(fileURLWithPath: path))
-                if let value = dict[key] {
-                    return (true, "success", value)
-                } else {
-                    return (false, "key \(key) not found", nil)
-                }
-            } else {
-                return (false, "file at \(path) does not exist or couldn't be found", nil)
-            }
-        } catch {
-            return (false, "an error occurred: \(error)", nil)
-        }
-    }
-
-    @discardableResult
-    func apfsown(path: String, uid: UInt32, gid: UInt32) -> Bool {
-        if !isapfs(path) {
-            print("\(path) is apfs!")
-        }
-        
-        let result = path.withCString { cPath in
-            apfs_own(cPath, uid_t(uid), gid_t(gid))
-        }
-        
-        if result != 0 {
-            print("failed to chown \(path)")
-            return false
-        }
-        
-        print("changed owner of \(path) to \(uid):\(gid)!")
-        return true
-    }
-
     // MARK: - 生命周期（防止 App 被挂起/杀掉后遗留内核状态导致 panic）
 
     /// 切后台 / 被切到后台前：恢复内核 socket queue 并关闭 carrier fd。

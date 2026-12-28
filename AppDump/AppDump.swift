@@ -12,7 +12,6 @@ enum taboptions {
     case kernel, decrypt, files, cleaner, logs, tools
 }
 
-let g_isunsupported: Bool = isunsupported()
 var weonadebugbuild_pjbweouttahereexclamationmark: Bool = false
 
 @main

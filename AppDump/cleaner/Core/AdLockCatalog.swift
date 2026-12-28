@@ -165,10 +165,6 @@ enum AdLockCatalog {
         knownPaths[bundleID] ?? []
     }
 
-    static func isKnownBundleID(_ bundleID: String) -> Bool {
-        knownPaths[bundleID] != nil
-    }
-
     // MARK: - Splash / ad SDK folder tokens
 
     /// Lowercased exact folder names of mainstream splash and ad SDKs.

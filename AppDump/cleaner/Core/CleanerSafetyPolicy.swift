@@ -95,11 +95,6 @@ enum CleanerSafetyPolicy {
         return false
     }
 
-    /// True when the bundle is excluded from cleaning regardless of state.
-    static func isProtectedBundle(_ bundleID: String) -> Bool {
-        protectedBundleIDs.contains(bundleID)
-    }
-
     /// A planned cleanup target: relative allowlist entry inside a container.
     struct PlannedTarget {
         let containerRoot: String

@@ -76,12 +76,6 @@ enum vfsfs {
         return nil
     }
 
-    static func readexists(_ path: String) -> Bool {
-        if AppDumpmgr.shared.vfsready, AppDumpmgr.shared.vfssize(path: path) > 0 { return true }
-        guard AppDumpmgr.shared.sbxready || AppDumpmgr.shared.vfsready else { return false }
-        return FileManager.default.fileExists(atPath: path)
-    }
-
     // MARK: - Mach-O cryptid（为了不走 POSIX 也能判断有没有加密）
 
     private static func u32le(_ d: Data, _ o: Int) -> UInt32? {
@@ -507,24 +501,6 @@ enum vfsfs {
         "/var/containers/Data/Application",
         "/var/mobile/Containers/Data/Application",
     ]
-
-    /// 数据容器（按 bundle id）→ UUID
-    static func datacontainers() -> [String: String] {
-        guard let hit = firstReadableRoot(dataRoots) else {
-            log("datacontainers: 所有候选根都无法列出")
-            return [:]
-        }
-        var out: [String: String] = [:]
-        for d in hit.entries where d.isDir {
-            let p = hit.root + "/" + d.name + "/.com.apple.mobile_container_manager.metadata.plist"
-            if let plist = readplist(p),
-               let bid = plist["MCMMetadataIdentifier"] as? String {
-                out[bid] = d.name
-            }
-        }
-        log("datacontainers: root=\(hit.root) 命中 \(out.count)")
-        return out
-    }
 
     /// 数据容器完整路径（按 bundle id），找不到返回 nil
     static func datacontainerPath(for bundleID: String) -> String? {

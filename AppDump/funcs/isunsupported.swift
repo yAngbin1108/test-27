@@ -13,17 +13,6 @@
 import UIKit
 import Darwin
 
-func devicemachine() -> String {
-    var sysinfo = utsname()
-    uname(&sysinfo)
-
-    let mirror = Mirror(reflecting: sysinfo.machine)
-    return mirror.children.reduce("") { identifier, element in
-        guard let value = element.value as? Int8, value != 0 else { return identifier }
-        return identifier + String(UnicodeScalar(UInt8(value)))
-    }
-}
-
 func isunsupported() -> Bool {
     // 27.0 ～ 27.2.1 之外一律不支持（27.3+ 已修复 ANE plane-id 漏洞与泄漏点）。
     if !ios27route.osVersionEligible() {

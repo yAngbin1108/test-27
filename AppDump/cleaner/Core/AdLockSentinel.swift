@@ -8,16 +8,6 @@ import Darwin
 enum AdLockSentinel {
     static let fileName = AdLockCatalog.sentinelFileName
 
-    /// True when `path` is a directory containing the 0-byte sentinel.
-    static func isLockedDirectory(atPath path: String) -> Bool {
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory),
-              isDirectory.boolValue else {
-            return false
-        }
-        return hasSentinelDirectly(under: path)
-    }
-
     /// True when `path` itself or any descendant directory contains a
     /// sentinel. Stops at the first hit; budgeted so a pathological cache
     /// tree cannot stall a scan.
