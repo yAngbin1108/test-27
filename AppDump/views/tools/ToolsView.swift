@@ -148,7 +148,7 @@ struct ToolsView: View {
     private func runDowngradeProbe() {
         downgradeProbeBusy = true
         DispatchQueue.global(qos: .userInitiated).async {
-            let report = AppDump27DowngradeProbe()
+            let report = AppDump27DowngradeProbe() ?? ""
             AppDumpmgr.shared.logmsg("(downgrade probe)\n" + report)
             DispatchQueue.main.async {
                 downgradeProbeBusy = false
