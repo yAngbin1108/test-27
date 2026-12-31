@@ -16,7 +16,7 @@ struct ProcessViewerScreen: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIViewController(context: Context) -> UINavigationController {
-        let vc = AppDump27ProcessViewerController()
+        let vc = AppDump27ProcessViewerController(style: .insetGrouped)
         let nav = UINavigationController(rootViewController: vc)
         vc.navigationItem.leftBarButtonItem = UIBarButtonItem(
             title: "完成",
