@@ -33,6 +33,7 @@ struct ToolsView: View {
 
     @State private var busy = false
     @State private var showProcessViewer = false
+    @State private var downgradeProbeBusy = false
 
     private let minoptions = ["10.0", "12.0", "13.0", "14.0", "15.0", "16.0", "17.0", "18.0"]
 
@@ -50,12 +51,17 @@ struct ToolsView: View {
                         Label("进程管理", systemImage: "list.bullet.rectangle")
                     }
                     placeholderRow("修复写权限", systemImage: "folder.badge.gearshape")
-                    placeholderRow("应用降级", systemImage: "clock.arrow.circlepath")
+                    Button {
+                        runDowngradeProbe()
+                    } label: {
+                        Label("应用降级（环境探测）", systemImage: "clock.arrow.circlepath")
+                    }
+                    .disabled(downgradeProbeBusy)
                     placeholderRow("阻止更新", systemImage: "hand.raised.fill")
                 } header: {
                     HeaderLabel(text: "系统", icon: "gearshape.2")
                 } footer: {
-                    Text("进程管理为只读进程列表与内存/CPU 统计（用户态，不需要内核权限）。修复写权限、应用降级、阻止更新将随 RemoteCall 支持一起开放，敬请期待。")
+                    Text("进程管理为只读进程列表与内存/CPU 统计（用户态，不需要内核权限）。应用降级先做环境探测（需要先运行漏洞）：检查 AppStore / SpringBoard 里 StoreKitUI 与 AppStoreDaemon 的类是否可用。修复写权限、阻止更新将随 RemoteCall 支持一起开放，敬请期待。")
                 }
 
                 // ---------- 去除设备限制 ----------
@@ -137,6 +143,18 @@ struct ToolsView: View {
             action: {}
         )
         #endif
+    }
+
+    private func runDowngradeProbe() {
+        downgradeProbeBusy = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let report = AppDump27DowngradeProbe()
+            AppDumpmgr.shared.logmsg("(downgrade probe)\n" + report)
+            DispatchQueue.main.async {
+                downgradeProbeBusy = false
+                Alertinator.shared.alert(title: "应用降级 · 环境探测", body: report, actionLabel: "好", action: {})
+            }
+        }
     }
 
     private func refreshkeychain() {

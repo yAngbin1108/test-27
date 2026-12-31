@@ -21,6 +21,7 @@
 #import "AppDumpKernelLock.h"
 #import "FairPlayCore.h"
 #import "tools/AppDump27ProcessViewerController.h"
+#import "tools/AppDump27DowngradeProbe.h"
 
 #import <zlib.h>
 
