@@ -467,22 +467,19 @@ final class AppDumpmgr: ObservableObject {
         // 同步完成：.inactive 之后系统可能立刻 SIGKILL，异步做来不及。
         // ds_suspend_carrier 只是恢复 socket queue + 关闭 fd，几笔写入，很快。
         if dsready && !dsrunning && !carrierSuspended {
-            // Terminus runtime / MTE carrier：上游特意保持 carrier 活跃（ANE 后端
-            // setup 后已释放，关了就无法在前台重建）。只销毁 RemoteCall 状态，
-            // 不 suspend socket carrier。
-            if ds_mte_carrier_only() != 0 || ds_terminus_runtime_ready() != 0 {
-                logmsg("(lifecycle) background: Terminus/MTE runtime active; keeping socket carrier active")
-            } else {
-                ds_suspend_carrier()
-                carrierSuspended = true
-                logmsg("(lifecycle) background: carrier suspended（保留漏洞上下文）")
-            }
+            // terminus-only 安全策略：后台一律恢复 socket queue 并停掉 carrier
+            //（Terminus socket 的 receive queue 指向本进程用户页，被强杀会 panic）；
+            // 回前台由 ds_resume_carrier 在缓存的 slide/context 上重建 runtime。
+            ds_suspend_carrier()
+            carrierSuspended = true
+            logmsg("(lifecycle) background: carrier suspended（保留漏洞上下文）")
         }
         completion()
     }
 
     func resumeAfterBackground() {
         guard dsready, carrierSuspended else { return }
+        ds_clear_carrier_suspension()
         let rc = ds_resume_carrier()
         carrierSuspended = (rc != 0)
         logmsg("(lifecycle) foreground: carrier resume rc=\(rc)")
