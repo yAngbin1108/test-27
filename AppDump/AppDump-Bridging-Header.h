@@ -20,6 +20,7 @@
 #import "decrypt.h"
 #import "AppDumpKernelLock.h"
 #import "FairPlayCore.h"
+#import "tools/AppDump27ProcessViewerController.h"
 
 #import <zlib.h>
 

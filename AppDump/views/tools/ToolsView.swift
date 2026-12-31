@@ -32,24 +32,30 @@ struct ToolsView: View {
     @AppStorage("minimumOSOverride") private var minimumos: String = installrestrict.defaultminimum
 
     @State private var busy = false
+    @State private var showProcessViewer = false
 
     private let minoptions = ["10.0", "12.0", "13.0", "14.0", "15.0", "16.0", "17.0", "18.0"]
 
     var body: some View {
         NavigationStack {
             List {
-                // ---------- 系统工具（暂未开放） ----------
+                // ---------- 系统工具 ----------
                 Section {
-                    // 这些功能依赖 RemoteCall / 进程注入等还在验证中的能力，
-                    // 27 版先只占位，不在界面里接功能。
-                    placeholderRow("进程管理", systemImage: "list.bullet.rectangle")
+                    // 进程管理：用户态进程查看器（MetricMeasurement stackshot，
+                    // 只读、不需要内核权限）。其余功能依赖 RemoteCall / 进程注入
+                    // 等还在验证中的能力，27 版先占位。
+                    Button {
+                        showProcessViewer = true
+                    } label: {
+                        Label("进程管理", systemImage: "list.bullet.rectangle")
+                    }
                     placeholderRow("修复写权限", systemImage: "folder.badge.gearshape")
                     placeholderRow("应用降级", systemImage: "clock.arrow.circlepath")
                     placeholderRow("阻止更新", systemImage: "hand.raised.fill")
                 } header: {
                     HeaderLabel(text: "系统", icon: "gearshape.2")
                 } footer: {
-                    Text("进程管理、修复写权限、应用降级、阻止更新将随 RemoteCall 支持一起开放，敬请期待。")
+                    Text("进程管理为只读进程列表与内存/CPU 统计（用户态，不需要内核权限）。修复写权限、应用降级、阻止更新将随 RemoteCall 支持一起开放，敬请期待。")
                 }
 
                 // ---------- 去除设备限制 ----------
@@ -89,6 +95,10 @@ struct ToolsView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
         }
         .background(AppTheme.background)
+        .sheet(isPresented: $showProcessViewer) {
+            ProcessViewerScreen(isPresented: $showProcessViewer)
+                .ignoresSafeArea()
+        }
     }
 
     // MARK: - placeholder row
