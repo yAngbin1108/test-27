@@ -59,17 +59,6 @@ enum DecryptEngine: String {
     case fairplay = "fairplay"
 }
 
-/// 砸壳结束后仍有未脱壳的扩展：记住工作目录，等扩展跑起来可以补解并重新打包。
-struct PendingRetry {
-    var appName: String
-    var bundleID: String
-    var workDir: String
-    var payloadAppPath: String
-    var ipaPath: String
-    var hostPid: pid_t
-    var failedNames: [String]
-}
-
 struct DecryptView: View {
     @ObservedObject private var mgr = AppDumpmgr.shared
     // A 引擎的进度单独放一个单例：C 回调是函数指针，拿不到视图的 @State
@@ -81,9 +70,6 @@ struct DecryptView: View {
     @State private var errormsg: String? = nil
     @State private var pendingdecrypt: DecryptApp? = nil
     @State private var loadingapps: Bool = false
-    /// 砸壳后还有没解开的扩展时保留工作目录，支持「重试未脱壳扩展」
-    @State private var pendingRetry: PendingRetry? = nil
-    @State private var retryingpending: Bool = false
 
     // 解密引擎（持久化，和「降级方式」一样的 A/B 选择）
     @AppStorage("decryptEngine") private var engineRaw: String = "kernel"
@@ -586,111 +572,17 @@ struct DecryptView: View {
         .glassCard()
     }
 
-    // MARK: - 未脱壳扩展：重试 / 放弃
-
-    /// 补解没跑过的扩展：先尝试把 XPC / worker 扩展拉起来，再反复扫进程按
-    /// LC_UUID 命中，全部解开后重新打包 IPA（工作目录在砸壳结束时留着）。
-    private func retryPendingBinaries() {
-        guard let pr = pendingRetry, !retryingpending, !busy else { return }
-        retryingpending = true
-        decryptingbid = pr.bundleID
-        let assertion = BackgroundAssertion("AppDumpKernelDecryptRetry")
-        DecryptProgress.shared.begin(sourceBytes: 0)
-        DecryptProgress.shared.setStage("重试未脱壳扩展…")
-        let names = pr.failedNames
-        AppDumpmgr.shared.logmsg("(decrypt) retry pending: \(names.joined(separator: ", "))")
-
-        DispatchQueue.global(qos: .userInitiated).async {
-            defer { assertion.end() }
-            let launched = decrypt_try_launch_extensions(Int32(max(1, min(names.count, 12))))
-            AppDumpmgr.shared.logmsg("(decrypt) retry: 拉起请求 \(launched) 个")
-            let left = decrypt_retry_pending(90)
-            if left > 0 {
-                DispatchQueue.main.async {
-                    retryingpending = false
-                    decryptingbid = nil
-                    DecryptProgress.shared.abort()
-                    errormsg = "仍有 \(left) 个附属二进制未脱壳。先在 App 里实际用一下（让扩展进程出现），再点「重试未脱壳扩展」。"
-                }
-                return
-            }
-
-            let fm = FileManager.default
-            DispatchQueue.main.async { DecryptProgress.shared.setStage("重新打包 ipa…") }
-            try? fm.removeItem(atPath: pr.ipaPath)
-            do {
-                try createZipArchive(
-                    fromDirectory: URL(fileURLWithPath: pr.workDir, isDirectory: true),
-                    to: URL(fileURLWithPath: pr.ipaPath),
-                    progress: { f in DecryptProgress.shared.updatePack(f) }
-                )
-            } catch {
-                DispatchQueue.main.async {
-                    retryingpending = false
-                    decryptingbid = nil
-                    DecryptProgress.shared.abort()
-                    errormsg = "补解成功但重新打包失败：\(error.localizedDescription)"
-                }
-                return
-            }
-            try? fm.removeItem(atPath: pr.workDir)
-            decrypt_pending_clear()
-            DecryptProgress.shared.finish()
-
-            DispatchQueue.main.async {
-                retryingpending = false
-                decryptingbid = nil
-                pendingRetry = nil
-                errormsg = nil
-                AppDumpmgr.shared.logmsg("(decrypt) retry: 全部补解完成，已重新打包 \(pr.ipaPath)")
-                loadIPAs()
-                NotificationCenter.default.post(name: .appDumpIPAStoreDidChange, object: nil)
-            }
-        }
-    }
-
-    private func dropPendingRetry() {
-        guard let pr = pendingRetry else { return }
-        try? FileManager.default.removeItem(atPath: pr.workDir)
-        decrypt_pending_clear()
-        pendingRetry = nil
-        errormsg = nil
-    }
-
     private func errorCard(_ msg: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.red)
-                    .padding(.top, 1)
-                Text(msg)
-                    .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.92))
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            if pendingRetry != nil {
-                HStack(spacing: 10) {
-                    Button {
-                        retryPendingBinaries()
-                    } label: {
-                        HStack(spacing: 5) {
-                            if retryingpending { ProgressView().controlSize(.mini) }
-                            Text(retryingpending ? "补解中…" : "重试未脱壳扩展")
-                                .font(.footnote.weight(.medium))
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(retryingpending || busy)
-
-                    Button("放弃") { dropPendingRetry() }
-                        .font(.footnote)
-                        .buttonStyle(.bordered)
-                        .disabled(retryingpending || busy)
-                    Spacer(minLength: 0)
-                }
-            }
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.red)
+                .padding(.top, 1)
+            Text(msg)
+                .font(.footnote)
+                .foregroundStyle(.white.opacity(0.92))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
         .padding(12)
         .background(
@@ -1387,12 +1279,6 @@ struct DecryptView: View {
         let ipaPath = documentspath + "/Decrypted/" + ipaName
 
         AppDumpmgr.shared.logmsg("(decrypt) decrypting \(app.bundleID)...")
-        decrypt_pending_clear()
-        // 上一次留下、还没补解的工作目录先清掉
-        if let stale = pendingRetry {
-            try? FileManager.default.removeItem(atPath: stale.workDir)
-            pendingRetry = nil
-        }
 
         // 整段任务（拷贝 → 逐页解密 → 打包）都要有后台断言，否则锁屏即挂起
         let assertion = BackgroundAssertion("AppDumpKernelDecrypt")
@@ -1419,8 +1305,6 @@ struct DecryptView: View {
             try? fm.createDirectory(atPath: payloadDir, withIntermediateDirectories: true)
             // 同 runExtract：先建好 destAppPath，避免拷贝顺序导致主二进制丢失
             try? fm.createDirectory(atPath: destAppPath, withIntermediateDirectories: true)
-            // 未脱壳扩展的补解要用：宿主 pid（拉起扩展进程）+ 工作副本路径（读 appex 的 Info.plist）
-            decrypt_set_host_context(destAppPath, pid)
             AppDumpmgr.shared.logmsg("(copy) start → \(destAppPath)")
 
             // 沙箱逃逸不可用时用 VFS 递归拷贝（读走内核，写走本 App 沙箱）
@@ -1545,8 +1429,6 @@ struct DecryptView: View {
 
             do {
                 try fm.moveItem(atPath: destAppPath, toPath: payloadAppPath)
-                // 待解列表里记的是 destAppPath 下的路径，跟着搬到 Payload 下
-                decrypt_pending_rebase(destAppPath, payloadAppPath)
             } catch {
                 DispatchQueue.main.async {
                     decryptingbid = nil
@@ -1573,23 +1455,14 @@ struct DecryptView: View {
                 return
             }
 
-            if subFailed == 0 {
-                try? fm.removeItem(atPath: workDir)
-            }
+            try? fm.removeItem(atPath: workDir)
             DecryptProgress.shared.finish()
 
             DispatchQueue.main.async {
                 decryptingbid = nil
                 AppDumpmgr.shared.logmsg("(decrypt) ipa saved to \(ipaPath)")
                 if subFailed > 0 {
-                    pendingRetry = PendingRetry(appName: app.name,
-                                                bundleID: app.bundleID,
-                                                workDir: workDir,
-                                                payloadAppPath: payloadAppPath,
-                                                ipaPath: ipaPath,
-                                                hostPid: pid,
-                                                failedNames: subFailedNames)
-                    errormsg = "已生成 IPA，但仍有 \(subFailed) 个附属二进制未脱壳（\(subFailedNames.joined(separator: "、"))）。\n点「重试未脱壳扩展」可补解并重新打包（会先尝试拉起 XPC / worker 扩展）；也可以先打开/启用对应扩展或小组件再重试。"
+                    errormsg = "已生成 IPA，但仍有 \(subFailed) 个附属二进制未脱壳（\(subFailedNames.joined(separator: "、"))）。\n对应扩展运行时会闪退：请先打开/启用对应扩展或小组件再重试砸壳。"
                 }
                 loadIPAs()   // 刷新 IPA 列表
                 NotificationCenter.default.post(name: .appDumpIPAStoreDidChange, object: nil)

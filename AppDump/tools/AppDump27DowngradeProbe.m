@@ -12,9 +12,11 @@
 #import "AppDump27DowngradeProbe.h"
 
 #import <dlfcn.h>
+#import <string.h>
 #import <objc/runtime.h>
 #import "TaskRop/RemoteCall.h"
 #import "krw_bridge.h"
+#import "utils.h"
 
 static NSString * const kADProbeStoreKitUIPath =
     @"/System/Library/PrivateFrameworks/StoreKitUI.framework/StoreKitUI";
@@ -113,6 +115,35 @@ NSString *AppDump27DowngradeProbe(void)
         return [out componentsJoinedByString:@"\n"];
     }
     [out addObject:@"内核读写已就绪"];
+
+    // 诊断：进程表能不能读出来（RemoteCall 按名字附着依赖 procbyname / p_name 偏移）
+    {
+        int cnt = 0;
+        proc_entry_t *list = proclist(NULL, &cnt);
+        [out addObject:[NSString stringWithFormat:@"进程表：%d 个", cnt]];
+        if (list && cnt > 0) {
+            NSMutableArray<NSString *> *hit = [NSMutableArray array];
+            for (int i = 0; i < cnt; i++) {
+                const char *n = list[i].name;
+                if (strcasestr(n, "spring") || strcasestr(n, "store") ||
+                    strcasestr(n, "appdump")) {
+                    [hit addObject:[NSString stringWithFormat:@"%d:%s", list[i].pid, n]];
+                }
+            }
+            [out addObject:[NSString stringWithFormat:@"关键字命中：%@",
+                            hit.count ? [hit componentsJoinedByString:@" "] : @"（无）"]];
+            NSMutableArray<NSString *> *sample = [NSMutableArray array];
+            for (int i = 0; i < cnt && i < 6; i++) {
+                [sample addObject:[NSString stringWithFormat:@"%d:%s", list[i].pid, list[i].name]];
+            }
+            [out addObject:[NSString stringWithFormat:@"前 6 项：%@",
+                            [sample componentsJoinedByString:@" "]]];
+        }
+        free_proclist(list);
+        uint64_t sb = procbyname("SpringBoard");
+        [out addObject:[NSString stringWithFormat:@"procbyname(SpringBoard) = %@",
+                        sb ? [NSString stringWithFormat:@"0x%llx", (unsigned long long)sb] : @"0"]];
+    }
 
     for (NSString *name in @[ @"AppStore", @"SpringBoard" ]) {
         ADProbeOneProcess(name, out);
